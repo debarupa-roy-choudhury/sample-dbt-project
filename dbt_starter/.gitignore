@@ -1,0 +1,3 @@
+dev.duckdb
+dbt_packages/
+.venv/

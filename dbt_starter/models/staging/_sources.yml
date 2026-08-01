@@ -1,0 +1,109 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Raw, uncleaned source extracts loaded via `dbt seed`.
+    schema: main
+    tables:
+      - name: raw_transactions
+        description: One row per payment attempt (in principle — duplicates exist).
+      - name: raw_wallets
+        description: One row per wallet (member_id and marketing_channel may be null).
+      - name: raw_merchants
+        description: One row per merchant.
+
+models:
+  - name: stg_transactions
+    description: >
+      Typed transactions, deduped to one row per transaction_id
+      (latest created_at wins). Amounts available in cents and EUR.
+    columns:
+      - name: transaction_id
+        description: Unique payment attempt id after dedupe.
+        tests:
+          - not_null
+          - unique
+      - name: wallet_id
+        description: Wallet FK — not guaranteed to resolve to stg_wallets.
+        tests:
+          - not_null
+      - name: merchant_id
+        description: Merchant FK.
+        tests:
+          - not_null
+      - name: status
+        description: authorized | declined | refunded | reversed.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['authorized', 'declined', 'refunded', 'reversed']
+      - name: payment_method
+        description: sdd or card.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['sdd', 'card']
+      - name: amount_eur
+        description: Transaction amount in EUR (amount_cents / 100).
+        tests:
+          - not_null
+      - name: created_at
+        description: Attempt timestamp (UTC).
+        tests:
+          - not_null
+
+  - name: stg_wallets
+    description: >
+      Typed wallets, deduped to one row per wallet_id.
+      Missing member_id values are retained and flagged via has_member_id
+      (not dropped — ~466 nulls in the extract).
+    columns:
+      - name: wallet_id
+        description: Unique wallet id after dedupe.
+        tests:
+          - not_null
+          - unique
+      - name: member_id
+        description: Owning member; may be NULL in source (flagged, not fixed).
+      - name: has_member_id
+        description: False when member_id is missing in the extract.
+        tests:
+          - not_null
+      - name: status
+        description: active | blocked | churned.
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['active', 'blocked', 'churned']
+      - name: created_at
+        description: Wallet creation timestamp (UTC).
+        tests:
+          - not_null
+
+  - name: stg_merchants
+    description: Typed merchants, deduped to one row per merchant_id.
+    columns:
+      - name: merchant_id
+        description: Unique merchant id after dedupe.
+        tests:
+          - not_null
+          - unique
+      - name: segment
+        description: Commercial segment.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - grocery
+                  - retail
+                  - restaurant
+                  - fuel
+                  - electronics
+                  - pharmacy
+                  - giftcard
+      - name: onboarded_at
+        description: Merchant go-live timestamp (UTC).
+        tests:
+          - not_null

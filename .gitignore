@@ -1,0 +1,13 @@
+.venv/
+.DS_Store
+*.duckdb
+*.duckdb.wal
+
+# dbt artifacts
+dbt_starter/target/
+dbt_starter/dbt_packages/
+dbt_starter/logs/
+dbt_starter/.user.yml
+
+# local profile copy (use profiles.yml.example)
+dbt_starter/profiles.yml

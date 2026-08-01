@@ -1,0 +1,77 @@
+version: 2
+
+models:
+  - name: fct_transactions
+    description: >
+      Transaction fact at grain one row per transaction_id.
+      Merchant attributes joined in; wallet attributes live on dim_wallets.
+      net_revenue_eur: authorized = +amount, refunded/reversed = -amount, declined = 0.
+      Orphan wallet FKs are flagged, not dropped.
+    columns:
+      - name: transaction_id
+        description: Unique payment attempt id (grain of this model).
+        tests:
+          - not_null
+          - unique
+      - name: wallet_id
+        description: Wallet that initiated the attempt (may not resolve to dim_wallets).
+        tests:
+          - not_null
+      - name: merchant_id
+        description: Merchant receiving the attempt.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_merchants')
+                field: merchant_id
+      - name: amount_eur
+        description: Absolute transaction amount in EUR.
+        tests:
+          - not_null
+      - name: status
+        description: authorized | declined | refunded | reversed.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['authorized', 'declined', 'refunded', 'reversed']
+      - name: net_revenue_eur
+        description: Signed revenue contribution of this row in EUR.
+        tests:
+          - not_null
+      - name: activity_month
+        description: Year-month of created_at as month-start date (e.g. 2025-09-01).
+        tests:
+          - not_null
+      - name: merchant_segment
+        description: Merchant commercial segment from stg_merchants.
+      - name: is_orphan_wallet
+        description: True when wallet_id has no match in stg_wallets.
+        tests:
+          - not_null
+
+  - name: dim_wallets
+    description: >
+      Wallet dimension at grain one row per wallet_id.
+      Keeps attributes needed for cohorts / Risk joins, plus activation flags.
+      is_activated = >=1 authorized txn within 30 days of created_at.
+      has_full_activation_window = day-30 is observable in the extract.
+    columns:
+      - name: wallet_id
+        description: Unique wallet id (grain of this model).
+        tests:
+          - not_null
+          - unique
+      - name: signup_year_month
+        description: Cohort key = month-start date of created_at (year + month).
+        tests:
+          - not_null
+      - name: is_activated
+        description: True if >=1 authorized txn within 30 days of created_at.
+        tests:
+          - not_null
+      - name: has_full_activation_window
+        description: True if the full 30-day activation window is in the extract.
+        tests:
+          - not_null
